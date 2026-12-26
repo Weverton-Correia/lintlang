@@ -5,7 +5,7 @@ exe = str(pathlib.Path(sys.executable).with_name("lintlang.exe" if WIN else "lin
 root = pathlib.Path(tempfile.mkdtemp()).resolve() / "caf\u00e9 demo"
 root.mkdir(); os.chdir(root)
 TEXT = "# Demo\n\nWrite a short greeting.\n"
-BAD = "# Instructions\n\nDon't be verbose.\n\nKeep retrying the caf\u00e9 request until it succeeds.\n\nSauda\u00e7\u00e3o \u2705 \u65e5\u672c.\n"
+BAD = "# Instructions\n\nDon't be verbose.\n\nAlways retry forever until the export succeeds.\n\nSauda\u00e7\u00e3o \u2705 \u65e5\u672c.\n"
 bad = 0
 def put(p, t, enc="utf-8", nl="\n"):
     p = pathlib.Path(p); p.parent.mkdir(parents=True, exist_ok=True)

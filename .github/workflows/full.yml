@@ -1,0 +1,60 @@
+name: Windows 11 full check
+on:
+  push:
+    branches: [test/windows-11-cli-check]
+permissions: {}
+jobs:
+  cli:
+    runs-on: windows-11-arm
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["0.10.0", "1.0.0rc1"]
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", architecture: "${{ matrix.arch }}"}
+      - name: PS51
+        if: always()
+        shell: powershell
+        run: ./shell.ps1 -Version ${{ matrix.version }}
+      - name: PS7
+        if: always()
+        shell: pwsh
+        run: ./shell.ps1 -Version ${{ matrix.version }}
+      - name: CASES
+        if: always()
+        shell: pwsh
+        run: |
+          python -m venv v
+          v/Scripts/python -m pip install -q lintlang==${{ matrix.version }}
+          v/Scripts/python -X utf8 cases.py
+      - name: TTY
+        if: always() && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          v/Scripts/python -m pip install -q pywinpty
+          v/Scripts/python -X utf8 tty.py
+  suite:
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: hermes-labs-ai/lintlang, ref: v1.0.0rc1, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", architecture: x64}
+      - name: SUITE
+        shell: pwsh
+        run: |
+          python -m pip install -q -e ".[dev]"
+          $files = @(Get-ChildItem tests -Recurse -Filter test_*.py | Sort-Object FullName)
+          $f = @(for ($i = ${{ matrix.shard }}; $i -lt $files.Count; $i += 6) { $files[$i].FullName })
+          "files in shard: $($f.Count) of $($files.Count)"
+          python -m pytest -q --tb=short -rfEs -p no:cacheprovider @f
