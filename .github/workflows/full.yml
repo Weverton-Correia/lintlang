@@ -1,64 +1,14 @@
-name: Windows further checks
+name: Windows drive checks
 on:
   push:
     branches: [test/windows-11-cli-check]
 permissions: {}
 defaults: {run: {shell: pwsh}}
 jobs:
-  matrix:
-    name: py ${{ matrix.py }} ${{ matrix.arch }} ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-11-arm]
-        arch: [x64]
-        py: ["3.10", "3.11", "3.13", "3.14"]
-        include:
-          - {os: windows-11-arm, arch: x86, py: "3.12"}
-          - {os: windows-2025, arch: x64, py: "3.12"}
-          - {os: windows-2022, arch: x64, py: "3.12"}
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - uses: actions/setup-python@v5
-        with: {python-version: "${{ matrix.py }}", architecture: "${{ matrix.arch }}"}
-      - name: GO
-        run: |
-          python -m venv v
-          v/Scripts/python -m pip install -q lintlang==1.0.0rc1
-          v/Scripts/python -X utf8 more.py
-          v/Scripts/python -X utf8 cases.py
-  install:
+  drives:
     runs-on: windows-11-arm
-    timeout-minutes: 12
-    steps:
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12", architecture: x64}
-      - name: GO
-        run: |
-          $d = Join-Path $env:RUNNER_TEMP ("caf" + [char]0xE9 + " demo"); New-Item -ItemType Directory $d | Out-Null; Set-Location -LiteralPath $d
-          python -m pip install -q pipx uv
-          python -m pipx install lintlang==1.0.0rc1 | Out-Null
-          "INSTALL pipx | $LASTEXITCODE | $(python -m pipx run --spec lintlang==1.0.0rc1 lintlang --version)"
-          "INSTALL uvx | $(python -m uv tool run lintlang@1.0.0rc1 --version) | $LASTEXITCODE"
-          python -m venv s; s/Scripts/python -m pip install -q --no-binary lintlang lintlang==1.0.0rc1
-          "INSTALL sdist | $LASTEXITCODE | $(s/Scripts/lintlang --version)"
-          python -m venv u; u/Scripts/python -m pip install -q --user lintlang==1.0.0rc1 2>&1 | Out-Null
-          $e = [char]0xE9; python -m venv "v$e nv"; & ".\v$e nv\Scripts\python.exe" -m pip install -q lintlang==1.0.0rc1
-          "INSTALL accented venv | $(& ".\v$e nv\Scripts\lintlang.exe" --version) | $LASTEXITCODE"
-          . ".\v$e nv\Scripts\Activate.ps1"; "INSTALL activated | $(lintlang --version) | $((Get-Command lintlang).Source.StartsWith($d))"
-          exit 0
-  fix:
-    name: suite ${{ matrix.fix }} ${{ matrix.shard }}
-    runs-on: windows-11-arm
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        fix: [patched]
-        shard: [0, 1, 2, 3, 4, 5]
+    timeout-minutes: 8
+    strategy: {fail-fast: false, matrix: {fix: [original, patched]}}
     steps:
       - uses: actions/checkout@v4
         with: {repository: hermes-labs-ai/lintlang, ref: v1.0.0rc1, persist-credentials: false}
@@ -68,11 +18,6 @@ jobs:
         with: {python-version: "3.12", architecture: x64}
       - name: GO
         run: |
-          $x = Join-Path $env:RUNNER_TEMP extra; Move-Item extra $x
-          python $x/fix.py .
-          python -m pip install -q -e ".[dev]"
-          $env:PYTHONPATH = $x
-          if (${{ matrix.shard }} -eq 0) { python -X utf8 "$x/links_dev.py" }
-          $files = @(Get-ChildItem tests -Recurse -Filter test_*.py | Sort-Object FullName)
-          $f = @(for ($i = ${{ matrix.shard }}; $i -lt $files.Count; $i += 6) { $files[$i].FullName })
-          python -m pytest -q --tb=short -rfE -p gitbash -p no:cacheprovider @f
+          if ('${{ matrix.fix }}' -eq 'patched') { python extra/fix.py . }
+          python -m pip install -q -e .
+          python -X utf8 extra/drives.py ${{ matrix.fix }}
